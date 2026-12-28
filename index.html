@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<title>助眠遮蔽音</title>
+<meta name="claude:search" content="助眠遮蔽音：在手機上播放平穩背景聲，蓋住車流並讓警笛聲不那麼突兀。可選噪音類型、音量和播放時間。深色夜間畫面，有一個月亮和大型播放按鈕。也稱為白噪音、粉紅噪音、棕噪音、white noise、sleep sounds。">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#1b1a2e"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="助眠遮蔽音">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
+<style>
+:root{color-scheme:dark;--bg:#1b1a2e;--hi:#2a2845;--ink:#ece7f2;--mut:#b3adc6;--moon:#f3d9a4}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "PingFang TC","Noto Sans TC","Microsoft JhengHei UI",sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+main{max-width:480px;margin:auto;padding:24px 20px 56px}
+h1{font-size:32px;line-height:1.15;margin:0;text-align:center}h2{font-size:19px;margin:40px 0 8px}
+p{margin:8px 0 0}
+#go{display:block;width:min(62vw,230px);aspect-ratio:1;margin:28px auto 56px;border:0;border-radius:50%;background:var(--moon);color:#2a2238;font-family:inherit;font-weight:700;font-size:23px;cursor:pointer;box-shadow:0 0 0 14px #f3d9a41a,0 0 0 34px #f3d9a40d}
+#go[aria-pressed=true]{background:var(--hi);color:var(--ink)}#go:disabled{opacity:.55}
+#st{text-align:center;min-height:54px;margin-top:44px;color:var(--mut)}
+fieldset{border:0;padding:0;margin:20px 0 0}legend,label.v{padding:0;font-size:16px;color:var(--mut)}
+.o{display:grid;grid-template-columns:repeat(auto-fit,minmax(66px,1fr));gap:8px;margin-top:8px}
+.o label{position:relative;display:grid;place-items:center;min-height:50px;border-radius:12px;background:var(--hi);text-align:center;cursor:pointer}
+.o input{position:absolute;opacity:0;inset:0}
+.o label:has(:checked){background:var(--ink);color:#1b1a2e;font-weight:600}
+input[type=range]{width:100%;height:44px;accent-color:var(--moon);display:block}
+:focus-visible,.o label:has(:focus-visible){outline:3px solid var(--moon);outline-offset:3px}
+ul{margin:0;padding-left:20px}li{margin:6px 0}
+</style></head><body><main>
+<h1>助眠遮蔽音</h1>
+<p id="st" role="status">正在準備聲音…</p>
+<button id="go" aria-pressed="false" disabled>開始播放</button>
+<fieldset><legend>主要噪音</legend><div class="o">
+<label><input type="radio" name="kind" value="mix" checked>都有</label><label><input type="radio" name="kind" value="brown">車流</label><label><input type="radio" name="kind" value="pink">警笛</label></div></fieldset>
+<fieldset><legend>播放時間</legend><div class="o">
+<label><input type="radio" name="dur" value="30">30 分</label><label><input type="radio" name="dur" value="60" checked>1 小時</label><label><input type="radio" name="dur" value="120">2 小時</label><label><input type="radio" name="dur" value="0">整夜</label></div></fieldset>
+<fieldset id="vf"><label class="v" for="vol">音量 <b id="vv"></b></label><input type="range" id="vol" min="1" max="100" value="20"></fieldset>
+<p id="vi" hidden>iPhone 請用機身側邊的音量鍵調整。播放前先調到小聲。</p>
+<h2>給孩子使用時</h2><ul>
+<li>手機或喇叭離床至少 2 公尺，不要放在床上，也不要戴耳機睡。</li>
+<li>在枕頭位置用分貝計量，不要超過 50 dB。夠用就好，不必完全蓋過警笛。</li>
+<li>接藍牙喇叭比較能蓋住車流，放在窗戶和床之間效果較好。</li>
+<li>開啟勿擾模式，避免通知聲吵醒孩子。</li></ul>
+<h2>加到主畫面</h2><ul>
+<li>iPhone：用 Safari 開啟，點「分享」，再點「加入主畫面」。</li>
+<li>Android：用 Chrome 開啟，點右上角選單，再點「加到主畫面」。</li></ul>
+</main><script>
+{
+const $=i=>document.getElementById(i),pick=n=>document.querySelector(`[name=${n}]:checked`).value;
+const FS=24000,SEC=600,HEAD=2*FS;
+// 用 <audio> 播放 WAV，鎖定螢幕後比 Web Audio 更能持續播放
+const a=new Audio();a.loop=true;a.preload='auto';
+a.volume=.5;const canVol=Math.abs(a.volume-.5)<.01; // iPhone 不允許網頁改音量
+$('vf').hidden=!canVol;$('vi').hidden=canVol;
+let end=0,began=0,job=0,url='',ready=false,tail=false;
+window.app={a,get end(){return end},set end(v){end=v}};
+
+function source(kind){
+  let b0=0,b1=0,b2=0,br=0,dc=0;const p=kind==='pink'?1:kind==='mix'?.6:0,q=kind==='brown'?1:kind==='mix'?.6:0;
+  return()=>{const w=Math.random()*2-1;b0=.99765*b0+w*.099046;b1=.963*b1+w*.2965164;b2=.57*b2+w*1.0526913;
+    br=.99*br+.14*(Math.random()*2-1);const v=p*(b0+b1+b2+w*.1848)*.25+q*br;dc+=.004*(v-dc);return v-dc}}
+async function wav(kind,alive){
+  const n=SEC*FS,buf=new ArrayBuffer(44+n*2),d=new DataView(buf),o=new Int16Array(buf,44),next=source(kind);
+  const s=(p,t)=>[...t].forEach((c,i)=>d.setUint8(p+i,c.charCodeAt(0)));
+  s(0,'RIFF');d.setUint32(4,36+n*2,true);s(8,'WAVEfmt ');d.setUint32(16,16,true);d.setUint16(20,1,true);d.setUint16(22,1,true);
+  d.setUint32(24,FS,true);d.setUint32(28,FS*2,true);d.setUint16(32,2,true);d.setUint16(34,16,true);s(36,'data');d.setUint32(40,n*2,true);
+  let e=0;for(let i=0;i<FS*5;i++)e+=next()**2;
+  const k=.12*32767/Math.sqrt(e/(FS*5)),put=(i,v)=>o[i]=Math.max(-32767,Math.min(32767,v*k)),head=new Float32Array(HEAD);
+  for(let i=0;i<HEAD;i++)head[i]=next();
+  for(let i=HEAD;i<n;i++){put(i,next());if(i%400000===0){await new Promise(r=>setTimeout(r));if(!alive())return}}
+  for(let i=0;i<HEAD;i++){const t=i/HEAD*Math.PI/2;put(i,head[i]*Math.sin(t)+next()*Math.cos(t))} // 頭尾交疊，循環時接得上
+  return new Blob([buf],{type:'audio/wav'})}
+
+async function load(){
+  const me=++job,was=!a.paused;ready=was;if(!was){$('go').disabled=true;$('st').textContent='正在準備聲音…'}
+  const b=await wav(pick('kind'),()=>me===job);if(!b)return;
+  const old=url,on=!a.paused;url=URL.createObjectURL(b);a.src=url;if(old)URL.revokeObjectURL(old);
+  ready=true;$('go').disabled=false;if(on)await a.play().catch(fail);show()}
+function fail(e){if(e.name!=='AbortError')$('st').textContent='無法播放，請再按一次。（'+e.name+'）'}
+function arm(){const m=+pick('dur');end=m?Date.now()+m*6e4:0;tail=false;a.loop=true}
+function tick(){
+  if(a.paused)return;const left=end?(end-Date.now())/1e3:Infinity;
+  if(left<=0){a.pause();return}
+  if(canVol)a.volume=Math.min(1,($('vol').value/100)**2*Math.min(1,(Date.now()-began)/5e3)*Math.min(1,left/60));
+  // 最後一輪不循環：就算系統暫停了計時，聲音也會自己結束
+  if(!tail&&left<a.duration-a.currentTime){tail=true;a.loop=false}
+  show()}
+function show(){
+  const on=!a.paused;$('go').textContent=on?'停止':'開始播放';$('go').setAttribute('aria-pressed',on);
+  if(on){const m=Math.max(1,Math.ceil((end-Date.now())/6e4));$('st').textContent=end?`播放中，剩 ${m} 分鐘。可以鎖定螢幕。`:'播放中，會持續到你按停止。可以鎖定螢幕。'}
+  else if(ready)$('st').textContent='放好手機後，按月亮開始。'}
+function play(){if(!end||end<Date.now())arm();return a.play().catch(fail)}
+$('go').onclick=()=>{if(a.paused){arm();play()}else{a.pause();end=0}};
+a.onplay=()=>{began=Date.now();if(canVol)a.volume=0;tick();show()};a.onpause=a.onended=show;a.ontimeupdate=tick;setInterval(tick,250);
+if('mediaSession'in navigator){try{navigator.mediaSession.metadata=new MediaMetadata({title:'助眠遮蔽音',artist:'平穩背景聲'})}catch{}
+  for(const[k,f]of[['play',play],['pause',()=>a.pause()],['stop',()=>a.pause()]])try{navigator.mediaSession.setActionHandler(k,f)}catch{}}
+const save=()=>{try{localStorage.sleep=JSON.stringify([pick('kind'),pick('dur'),$('vol').value])}catch{}};
+try{const[k,d,v]=JSON.parse(localStorage.sleep);for(const[n,x]of[['kind',k],['dur',d]]){const e=[...document.getElementsByName(n)].find(e=>e.value===x);if(e)e.checked=true}$('vol').value=v}catch{}
+const vv=()=>$('vv').textContent=$('vol').value+'%';vv();$('vol').oninput=()=>{vv();save();tick()};
+document.getElementsByName('kind').forEach(e=>e.onchange=()=>{save();load()});
+document.getElementsByName('dur').forEach(e=>e.onchange=()=>{save();if(!a.paused){arm();tick()}});
+load().catch(e=>$('st').textContent='無法準備聲音，請重新整理。（'+e.message+'）');
+if('serviceWorker'in navigator&&location.protocol==='https:'||location.hostname==='127.0.0.1')navigator.serviceWorker?.register('sw.js').catch(()=>{});
+}
+</script></body></html>
