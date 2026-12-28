@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>主動式降噪</title>
+<link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
+<style>
+:root{--bg:#f4f5f3;--panel:#fff;--ink:#1d2523;--mut:#62706c;--line:#d8ddda;--acc:#0b6e5f;--before:#b9672a;--bad:#a8321f}
+@media (prefers-color-scheme:dark){:root{--bg:#141918;--panel:#1c2321;--ink:#e6ebe9;--mut:#97a5a0;--line:#323c39;--acc:#4fc3ae;--before:#e29a5f;--bad:#f08a76}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Microsoft JhengHei UI","PingFang TC","Noto Sans TC",sans-serif}
+main{max-width:960px;margin:auto;padding:28px 16px 48px}
+h1{font-size:26px;margin:0}h2{font-size:17px;margin:0 0 8px}
+p{margin:4px 0 0}.mut{color:var(--mut);font-size:14px}
+section{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px;margin-top:16px}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+[hidden]{display:none!important}
+label{display:flex;flex-direction:column;font-size:14px;color:var(--mut);gap:4px;flex:1 1 200px;min-width:0}
+select,input[type=text],button{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 12px;min-height:42px;max-width:100%}
+input[type=range]{accent-color:var(--acc);min-height:32px}
+button{cursor:pointer}button:hover:not(:disabled){border-color:var(--acc)}
+button.pri{background:var(--acc);color:var(--panel);border-color:var(--acc);font-weight:600}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#status{margin-top:12px;min-height:26px}#status.err{color:var(--bad)}
+#big{font-size:44px;font-weight:600;line-height:1.2;font-variant-numeric:tabular-nums}
+canvas{width:100%;height:240px;display:block}
+.key{font-size:14px;color:var(--mut);display:flex;gap:18px;flex-wrap:wrap}
+.key i{display:inline-block;width:18px;height:3px;vertical-align:middle;margin-right:6px}
+.tw{overflow-x:auto}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:7px 10px 7px 0;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-size:14px;font-weight:400;color:var(--mut)}
+li{margin:4px 0}ul{margin:0;padding-left:20px}
+</style>
+</head>
+<body>
+<main>
+<p style="margin:0 0 12px"><a href="./" style="color:var(--acc);display:inline-block;padding:8px 0">回到助眠遮蔽音</a></p>
+<h1>主動式降噪</h1>
+<p class="mut">聽出環境中的持續嗡嗡聲，再由喇叭播放反相聲波，在麥克風位置把它抵消。</p>
+
+<section>
+  <div class="row">
+    <label>麥克風<select id="mic"><option value="">系統預設</option></select></label>
+    <label id="spkl">喇叭<select id="spk"><option value="">系統預設</option></select></label>
+  </div>
+  <div class="row" style="margin-top:14px">
+    <button class="pri" id="start">開始降噪</button>
+    <button id="sim">不用設備，先試模擬</button>
+    <button id="ab" disabled>暫停抵消（比較）</button>
+    <button id="scan" disabled>重新掃描噪音</button>
+    <button id="stop" disabled>停止</button>
+  </div>
+  <div id="status" role="status">把麥克風放在耳朵旁邊，喇叭音量調到中等，然後按「開始降噪」。</div>
+</section>
+
+<section>
+  <div class="row" style="justify-content:space-between">
+    <div><h2>鎖定噪音的降低量</h2><div id="big">—</div></div>
+    <div class="key"><span><i style="background:var(--before)"></i>降噪前</span><span><i style="background:var(--acc)"></i>目前</span></div>
+  </div>
+  <canvas id="cv" role="img" aria-label="降噪前後的麥克風頻譜"></canvas>
+  <div class="tw"><table><thead><tr><th>頻率</th><th>降低量</th><th>反相輸出</th><th>狀態</th></tr></thead>
+  <tbody id="tb"><tr><td colspan="4" class="mut">尚未偵測到噪音</td></tr></tbody></table></div>
+</section>
+
+<section>
+  <h2>調整</h2>
+  <div class="row">
+    <label><span>最大輸出 <b id="maxv"></b></span><input type="range" id="max" min="5" max="90" value="40"></label>
+    <label><span>追蹤速度 <b id="muv"></b></span><input type="range" id="mu" min="10" max="80" value="50"></label>
+    <label>指定頻率 Hz（留白為自動，以逗號分隔）<input type="text" id="man" placeholder="例如 120, 240"></label>
+  </div>
+</section>
+
+<section>
+  <h2>使用條件</h2>
+  <ul>
+    <li>適合風扇、馬達、變壓器、壓縮機等音高穩定的低頻聲。人聲、警笛、車流、突發聲響無法抵消，睡覺請改用<a href="./" style="color:var(--acc)">助眠遮蔽音</a>。</li>
+    <li>安靜範圍只在麥克風周圍，約波長的十分之一：100 Hz 約 34 公分，500 Hz 約 7 公分。離開這個範圍可能反而變大聲。</li>
+    <li>請用喇叭，不要用耳機。手機和筆電的內建喇叭通常推不動低頻，建議用有線外接喇叭。藍牙喇叭可能在開啟麥克風後變成通話音質。</li>
+    <li><b>開車的人不要使用。</b>車上只能由乘客在停車時測試，也不要用車內喇叭播放，以免蓋過警笛和喇叭聲。</li>
+    <li>使用時保持螢幕開啟，鎖定螢幕後麥克風可能中斷。</li>
+    <li>電腦請關閉 Windows 麥克風的「音訊增強」，否則系統可能先把噪音濾掉。</li>
+    <li>聲音只在這台電腦即時處理，不錄音也不上傳。</li>
+  </ul>
+</section>
+</main>
+
+<script id="core" type="text/plain">
+// 窄頻 ANC：每個音調用複數振幅 W 控制，量測喇叭到麥克風的響應 S，再以 W -= mu*E/S 收斂。
+// 相位由 S 補償，所以固定延遲不影響穩態抵消。
+const TAU = 2 * Math.PI;
+class AncCore {
+  constructor(fs) {
+    this.fs = fs; this.settle = Math.round(fs * .25); this.integ = Math.round(fs * .35);
+    this.len = this.settle + this.integ; this.T = this.len / fs;
+    this.n = 0; this.mu = .5; this.max = .4; this.bypass = false; this.tones = [];
+    this.k = 1 - Math.exp(-1 / (fs * .01)); this.cycles = 0;
+  }
+  setTones(fr) {
+    this.n = 0;
+    this.tones = fr.map(f => ({ f, f0: f, ph: 0, wr: 0, wi: 0, ar: 0, ai: 0, cr: 0, ci: 0, sr: 0, si: 0,
+      st: 'm0', p: .02, d0: 0, e: 0, bad: 0, age: 0, sat: false }));
+  }
+  setBypass(b) {
+    if (b === this.bypass) return;
+    this.bypass = b; this.n = 0;
+    for (const t of this.tones) { t.cr = t.ci = 0; t.age = 0; }
+  }
+  process(x) {
+    const inWin = this.n >= this.settle;
+    const w = inWin ? 1 - Math.cos(TAU * (this.n - this.settle + .5) / this.integ) : 0;
+    let y = 0;
+    for (const t of this.tones) {
+      const c = Math.cos(t.ph), s = Math.sin(t.ph);
+      t.ar += this.k * ((this.bypass ? 0 : t.wr) - t.ar);
+      t.ai += this.k * ((this.bypass ? 0 : t.wi) - t.ai);
+      y += t.ar * c - t.ai * s;
+      if (inWin) { t.cr += w * x * c; t.ci -= w * x * s; }
+      t.ph += TAU * t.f / this.fs; if (t.ph > TAU) t.ph -= TAU;
+    }
+    if (++this.n >= this.len) { this.n = 0; this.endCycle(); }
+    return Math.max(-this.max, Math.min(this.max, y));
+  }
+  endCycle() {
+    this.cycles++;
+    const cap = this.max / Math.max(1, this.tones.length);
+    for (const t of this.tones) {
+      const er = t.cr * 2 / this.integ, ei = t.ci * 2 / this.integ;
+      t.cr = t.ci = 0; t.e = Math.hypot(er, ei);
+      if (this.bypass) { if (t.st === 'run') t.d0 = t.e; continue; }
+      this.step(t, er, ei, cap);
+    }
+  }
+  probe(t, er, ei, cap) {
+    t.p = Math.min(t.p, cap); t.e0r = er; t.e0i = ei; t.br = t.wr; t.bi = t.wi;
+    // 往中心方向擾動，避免超過上限
+    t.pr = t.wr > 0 ? -t.p : t.p; t.wr += t.pr; t.st = 'p1';
+  }
+  step(t, er, ei, cap) {
+    if (t.st === 'm0') { t.e0r = er; t.e0i = ei; t.st = 'm1'; return; }
+    if (t.st === 'm1') { // 兩次量測的相位差用來修正頻率
+      t.f += Math.atan2(ei * t.e0r - er * t.e0i, er * t.e0r + ei * t.e0i) / (TAU * this.T);
+      t.st = 'm2'; return;
+    }
+    if (t.st === 'm2') { t.d0 = t.e; this.probe(t, er, ei, cap); return; }
+    if (t.st === 'p1') { t.e1r = er; t.e1i = ei; t.wr = t.br; t.wi = t.bi; t.st = 'p2'; return; }
+    if (t.st === 'p2') { // 前後平均可消去線性漂移
+      const dr = t.e1r - (t.e0r + er) / 2, di = t.e1i - (t.e0i + ei) / 2, d = Math.hypot(dr, di);
+      if (d < .3 * t.d0 && t.p < cap * .99) { t.p = Math.min(cap, t.p * 3); this.probe(t, er, ei, cap); return; }
+      if (d < .05 * t.d0 || d < 1e-7) { t.st = 'weak'; t.wr = t.wi = 0; return; }
+      t.sr = dr / t.pr; t.si = di / t.pr; t.st = 'run'; t.bad = 0; t.age = 0;
+    }
+    if (t.st !== 'run') return;
+    t.age++;
+    if (t.age > 5 && t.e > (t.sat ? 1.1 : .7) * t.d0) t.bad++; else t.bad = 0;
+    if (t.bad >= 3) { // 路徑改變：重新量測
+      t.bad = 0; t.p = .02;
+      if (t.e > 1.3 * t.d0) { t.wr = t.wi = 0; t.st = 'm0'; } else this.probe(t, er, ei, cap);
+      return;
+    }
+    const m = t.sr * t.sr + t.si * t.si, or = t.wr, oi = t.wi;
+    let nr = or - this.mu * (er * t.sr + ei * t.si) / m, ni = oi - this.mu * (ei * t.sr - er * t.si) / m;
+    const a = Math.hypot(nr, ni); t.sat = a > cap;
+    if (t.sat) { nr *= cap / a; ni *= cap / a; }
+    if (or * or + oi * oi > 0 && t.e < .5 * t.d0) {
+      t.f += .1 * Math.atan2(ni * or - nr * oi, nr * or + ni * oi) / (TAU * this.T);
+      t.f = Math.max(t.f0 * .97, Math.min(t.f0 * 1.03, t.f));
+    }
+    t.wr = nr; t.wi = ni;
+  }
+  report() {
+    return { cycles: this.cycles, bypass: this.bypass, tones: this.tones.map(t =>
+      ({ f: t.f, st: t.st, e: t.e, d0: t.d0, out: Math.hypot(t.wr, t.wi), sat: t.sat })) };
+  }
+}
+class Room { // 模擬聲場：三個嗡嗡聲、寬頻底噪、80 ms 延遲的喇叭路徑
+  constructor(fs, o = {}) {
+    this.fs = fs; this.tones = o.tones || [[118.3, .08], [236.6, .05], [371.2, .03]];
+    this.noise = o.noise ?? .004; this.wob = o.wobble ?? .02; this.gain = o.gain ?? .6;
+    this.setDelay(o.delay ?? .08); this.ph = this.tones.map((_, i) => i); this.i = 0; this.lp = 0;
+  }
+  setDelay(d) { this.buf = new Float32Array(Math.round(this.fs * d)); this.j = 0; }
+  mic(out) {
+    const v = this.buf[this.j]; this.buf[this.j] = out; this.j = (this.j + 1) % this.buf.length;
+    this.lp += .2 * (v - this.lp);
+    let x = this.gain * this.lp + this.noise * (Math.random() * 2 - 1);
+    const dr = this.wob * Math.sin(TAU * this.i++ / (this.fs * 20));
+    this.tones.forEach(([f, a], k) => { x += a * Math.sin(this.ph[k]); this.ph[k] = (this.ph[k] + TAU * (f + dr) / this.fs) % TAU; });
+    return x;
+  }
+}
+</script>
+<script id="proc" type="text/plain">
+registerProcessor('anc', class extends AudioWorkletProcessor {
+  constructor(o) {
+    super(); this.c = new AncCore(sampleRate); this.room = o.processorOptions.sim ? new Room(sampleRate) : null;
+    this.y = 0; this.last = 0; this.alive = true;
+    this.port.onmessage = ({ data: d }) => {
+      if (d.tones) this.c.setTones(d.tones);
+      if ('bypass' in d) this.c.setBypass(d.bypass);
+      if ('mu' in d) this.c.mu = d.mu;
+      if ('max' in d) this.c.max = d.max;
+      if (d.stop) this.alive = false;
+    };
+  }
+  process(inp, out) {
+    const m = inp[0][0], a = out[0][0], b = out[1][0];
+    for (let i = 0; i < a.length; i++) {
+      const x = this.room ? this.room.mic(this.y) : (m ? m[i] : 0);
+      this.y = this.c.process(x); b[i] = x; a[i] = this.room ? x : this.y;
+    }
+    if (this.c.cycles !== this.last) { this.last = this.c.cycles; this.port.postMessage(this.c.report()); }
+    return this.alive;
+  }
+});
+</script>
+<script>
+const $ = id => document.getElementById(id);
+const FMIN = 40, FMAX = 800, NMAX = 6;
+let ctx, node, ana, stream, spec, base, raf, session = 0, simMode = false, paused = false, busy = false;
+
+function say(t, err) { $('status').textContent = t; $('status').classList.toggle('err', !!err); }
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function sliders() {
+  $('maxv').textContent = $('max').value + '%'; $('muv').textContent = $('mu').value + '%';
+  node?.port.postMessage({ max: $('max').value / 100, mu: $('mu').value / 100 });
+}
+$('max').oninput = $('mu').oninput = sliders; sliders();
+
+async function devices() {
+  if (!navigator.mediaDevices) return;
+  const ds = await navigator.mediaDevices.enumerateDevices();
+  for (const [id, kind] of [['mic', 'audioinput'], ['spk', 'audiooutput']]) {
+    const el = $(id), v = el.value;
+    el.replaceChildren(new Option('系統預設', ''), ...ds.filter(d => d.kind === kind && d.deviceId && d.deviceId !== 'default')
+      .map(d => new Option(d.label || '未命名裝置', d.deviceId)));
+    el.value = v; if (el.selectedIndex < 0) el.value = '';
+  }
+}
+
+function findPeaks(db, hz) {
+  const lo = Math.ceil(FMIN / hz), hi = Math.floor(FMAX / hz), half = Math.round(40 / hz), c = [];
+  for (let i = lo; i <= hi; i++) {
+    if (!(db[i] > db[i - 1] && db[i] >= db[i + 1])) continue;
+    const med = Array.from(db.slice(Math.max(1, i - half), i + half)).sort((a, b) => a - b);
+    if (db[i] - med[med.length >> 1] < 12 || db[i] < -95) continue;
+    const a = db[i - 1], b = db[i], d = db[i + 1];
+    c.push({ f: (i + .5 * (a - d) / (a - 2 * b + d)) * hz, l: b });
+  }
+  c.sort((a, b) => b.l - a.l);
+  const r = [];
+  for (const p of c) if (r.length < NMAX && r.every(q => Math.abs(q.f - p.f) > 8)) r.push(p);
+  return r.map(p => p.f).sort((a, b) => a - b);
+}
+
+async function scan() {
+  const s = session; busy = true; buttons();
+  try {
+    node.port.postMessage({ tones: [], bypass: false }); paused = false; base = null; table([]);
+    say('正在聆聽環境噪音，請保持安靜約 4 秒…');
+    await sleep(1500);
+    const acc = new Float64Array(ana.frequencyBinCount), N = 10;
+    for (let k = 0; k < N; k++) {
+      await sleep(250); if (s !== session) return;
+      ana.getFloatFrequencyData(spec);
+      for (let i = 0; i < acc.length; i++) acc[i] += 10 ** (spec[i] / 10) / N;
+    }
+    base = Float32Array.from(acc, v => 10 * Math.log10(v + 1e-20));
+    const txt = $('man').value.trim();
+    let fr;
+    if (txt) {
+      fr = [...new Set(txt.split(/[,，、\s]+/).map(Number))].filter(f => f >= FMIN && f <= FMAX).slice(0, NMAX);
+      if (!fr.length) { say(`指定頻率要在 ${FMIN} 到 ${FMAX} Hz 之間。修改後按「重新掃描噪音」。`, true); return; }
+    } else fr = findPeaks(base, ctx.sampleRate / ana.fftSize);
+    if (!fr.length) { say('沒有找到穩定的嗡嗡聲。把麥克風靠近噪音源，或手動指定頻率，再按「重新掃描噪音」。', true); return; }
+    node.port.postMessage({ tones: fr });
+    say(`找到 ${fr.length} 個噪音頻率，正在發出短測試音來校正…`);
+  } finally { if (s === session) { busy = false; buttons(); } }
+}
+
+if (!('setSinkId' in AudioContext.prototype)) $('spkl').hidden = true;
+async function start(sim) {
+  try { if (navigator.audioSession) navigator.audioSession.type = sim ? 'playback' : 'play-and-record'; } catch {}
+  await stop(); const s = ++session; simMode = sim; busy = true; buttons(); say('正在啟動…');
+  try {
+    if (!sim) {
+      if (!navigator.mediaDevices) throw new Error('這個瀏覽器不支援麥克風，請用 Chrome 或 Edge 開啟。');
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: $('mic').value ? { exact: $('mic').value } : undefined,
+        channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      stream.getAudioTracks()[0].onended = () => { stop(); say('麥克風已中斷。重新接上後按「開始降噪」。', true); };
+      await devices();
+    }
+    ctx = new AudioContext({ latencyHint: 'interactive' });
+    if ($('spk').value && ctx.setSinkId) await ctx.setSinkId($('spk').value);
+    // file:// 開啟時 blob: 會被擋，所以用 data: 網址
+    const url = 'data:text/javascript;charset=utf-8,' + encodeURIComponent($('core').textContent + $('proc').textContent);
+    await ctx.audioWorklet.addModule(url);
+    node = new AudioWorkletNode(ctx, 'anc', { numberOfInputs: 1, numberOfOutputs: 2, outputChannelCount: [1, 1],
+      channelCount: 1, channelCountMode: 'explicit', processorOptions: { sim } });
+    node.port.onmessage = e => { if (s === session) update(e.data); };
+    ana = ctx.createAnalyser(); ana.fftSize = 32768; ana.smoothingTimeConstant = 0; ana.minDecibels = -140;
+    spec = new Float32Array(ana.frequencyBinCount);
+    if (stream) ctx.createMediaStreamSource(stream).connect(node);
+    node.connect(ctx.destination, 0); node.connect(ana, 1);
+    await ctx.resume(); sliders(); draw(); await scan();
+  } catch (e) {
+    await stop();
+    say(e.name === 'NotAllowedError' ? '麥克風權限被拒絕。請在網址列允許麥克風，再按「開始降噪」。'
+      : e.name === 'NotFoundError' ? '找不到麥克風。請接上麥克風再試一次。' : '無法啟動：' + e.message, true);
+  }
+}
+async function stop() {
+  session++; cancelAnimationFrame(raf); node?.port.postMessage({ stop: true });
+  stream?.getTracks().forEach(t => { t.onended = null; t.stop(); });
+  const c = ctx; ctx = node = ana = stream = null; paused = busy = false;
+  if (c) await c.close(); buttons();
+}
+function buttons() {
+  $('start').disabled = $('sim').disabled = $('mic').disabled = $('spk').disabled = !!ctx || busy;
+  $('stop').disabled = !ctx; $('ab').disabled = $('scan').disabled = !ctx || busy;
+  $('ab').textContent = paused ? '恢復抵消' : '暫停抵消（比較）';
+}
+$('start').onclick = () => start(false); $('sim').onclick = () => start(true);
+$('stop').onclick = async () => { await stop(); say('已停止。'); };
+$('scan').onclick = scan;
+$('ab').onclick = () => { paused = !paused; node.port.postMessage({ bypass: paused }); buttons(); };
+
+const dbOf = t => 20 * Math.log10((t.e + 1e-9) / (t.d0 + 1e-9));
+function change(d) { return d <= -.5 ? `降低 ${(-d).toFixed(1)} dB` : d >= .5 ? `增加 ${d.toFixed(1)} dB` : '無變化'; }
+function table(ts, byp) {
+  $('tb').replaceChildren(...(ts.length ? ts.map(t => {
+    const tr = document.createElement('tr'), run = t.st === 'run';
+    for (const v of [t.f.toFixed(2) + ' Hz', run && !byp ? change(dbOf(t)) : '—', run && !byp ? (t.out * 100).toFixed(1) + '%' : '—',
+      byp ? '已暫停' : t.st === 'weak' ? '喇叭推不動這個頻率' : !run ? '校正中' : t.sat ? '已達最大輸出' : '抵消中'])
+      tr.insertCell().textContent = v;
+    return tr;
+  }) : [Object.assign(document.createElement('tr'), { innerHTML: '<td colspan="4" class="mut">尚未偵測到噪音</td>' })]));
+  if (!ts.length) $('big').textContent = '—';
+}
+function update(r) {
+  if (busy || !r.tones.length) return;
+  table(r.tones, r.bypass);
+  const run = r.tones.filter(t => t.st === 'run');
+  if (r.bypass) { $('big').textContent = '已暫停'; say('抵消已暫停，現在聽到的是原本的噪音。'); return; }
+  if (!run.length) {
+    $('big').textContent = '—';
+    if (r.tones.every(t => t.st === 'weak')) say('喇叭在這些頻率的聲音太小。調高喇叭音量或「最大輸出」，再重新掃描。', true);
+    return;
+  }
+  const sum = k => run.reduce((a, t) => a + t[k] ** 2, 0), d = 10 * Math.log10((sum('e') + 1e-18) / (sum('d0') + 1e-18));
+  $('big').textContent = change(d);
+  if (run.some(t => t.sat)) say('部分頻率已達最大輸出。可調高喇叭音量或「最大輸出」。');
+  else say((simMode ? '模擬中，' : '') + '正在抵消。按「暫停抵消」可以比較差異。');
+}
+function draw() {
+  raf = requestAnimationFrame(draw); if (!ana) return;
+  ana.getFloatFrequencyData(spec);
+  const cv = $('cv'), r = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight, g = cv.getContext('2d'), cs = getComputedStyle(document.body);
+  if (cv.width !== Math.round(W * r)) { cv.width = Math.round(W * r); cv.height = Math.round(H * r); }
+  g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, W, H);
+  const hz = ctx.sampleRate / ana.fftSize, L = 38, B = 24, X = f => L + (W - L) * f / FMAX, Y = d => (H - B) * Math.min(1, Math.max(0, (-10 - d) / 100));
+  g.font = '12px sans-serif'; g.fillStyle = cs.getPropertyValue('--mut'); g.strokeStyle = cs.getPropertyValue('--line'); g.lineWidth = 1;
+  for (let d = -30; d >= -90; d -= 20) { g.beginPath(); g.moveTo(L, Y(d)); g.lineTo(W, Y(d)); g.stroke(); g.fillText(d, 4, Y(d) + 4); }
+  g.textAlign = 'center'; for (let f = 100; f < FMAX; f += 100) g.fillText(f, X(f), H - 6);
+  g.textAlign = 'right'; g.fillText('Hz', W - 2, H - 6); g.textAlign = 'left';
+  const line = (a, col) => { g.beginPath(); for (let i = 1; i * hz <= FMAX; i++) g.lineTo(X(i * hz), Y(a[i])); g.strokeStyle = cs.getPropertyValue(col); g.lineWidth = 1.5; g.stroke(); };
+  if (base) line(base, '--before'); line(spec, '--acc');
+}
+devices().catch(() => {}); buttons();
+</script>
+</body>
+</html>
