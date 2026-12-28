@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-Hant"><head><meta charset="utf-8">
 <title>助眠遮蔽音</title>
-<meta name="claude:search" content="助眠遮蔽音：在手機上播放平穩背景聲，蓋住車流並讓警笛聲不那麼突兀。可選噪音類型、音量和播放時間。深色夜間畫面，有一個月亮和大型播放按鈕。也稱為白噪音、粉紅噪音、棕噪音、white noise、sleep sounds。">
+<meta name="claude:search" content="助眠遮蔽音：在手機上播放平穩背景聲，蓋住車流並讓警笛聲不那麼突兀。可選冷氣風聲等聲音類型、音量和播放時間。深色夜間畫面，有一個月亮和大型播放按鈕。也稱為白噪音、粉紅噪音、棕噪音、white noise、sleep sounds。">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#1b1a2e"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="助眠遮蔽音">
@@ -28,8 +28,8 @@ ul{margin:0;padding-left:20px}li{margin:6px 0}
 <h1>助眠遮蔽音</h1>
 <p id="st" role="status">正在準備聲音…</p>
 <button id="go" aria-pressed="false" disabled>開始播放</button>
-<fieldset><legend>主要噪音</legend><div class="o">
-<label><input type="radio" name="kind" value="mix" checked>都有</label><label><input type="radio" name="kind" value="brown">車流</label><label><input type="radio" name="kind" value="pink">警笛</label></div></fieldset>
+<fieldset><legend>白噪音種類</legend><div class="o">
+<label><input type="radio" name="kind" value="ac" checked>冷氣</label><label><input type="radio" name="kind" value="mix">綜合</label><label><input type="radio" name="kind" value="brown">車流</label><label><input type="radio" name="kind" value="pink">警笛</label></div></fieldset>
 <fieldset><legend>播放時間</legend><div class="o">
 <label><input type="radio" name="dur" value="30">30 分</label><label><input type="radio" name="dur" value="60" checked>1 小時</label><label><input type="radio" name="dur" value="120">2 小時</label><label><input type="radio" name="dur" value="0">整夜</label></div></fieldset>
 <fieldset id="vf"><label class="v" for="vol">音量 <b id="vv"></b></label><input type="range" id="vol" min="1" max="100" value="20"></fieldset>
@@ -58,6 +58,9 @@ let end=0,began=0,job=0,url='',ready=false,tail=false;
 window.app={a,get end(){return end},set end(v){end=v}};
 
 function source(kind){
+  if(kind==='ac'){ // 冷氣強風：柔和氣流聲，去掉隆隆聲和刺耳高頻，不加嗡嗡聲或起伏
+    const n=source('pink'),k=f=>1-Math.exp(-2*Math.PI*f/FS),l=k(1400),h=k(90),b=k(450);let x1=0,x2=0,lo=0,m=0;
+    return()=>{x1+=l*(n()-x1);x2+=l*(x1-x2);lo+=h*(x2-lo);const v=x2-lo;m+=b*(v-m);return v+.8*m}}
   let b0=0,b1=0,b2=0,br=0,dc=0;const p=kind==='pink'?1:kind==='mix'?.6:0,q=kind==='brown'?1:kind==='mix'?.6:0;
   return()=>{const w=Math.random()*2-1;b0=.99765*b0+w*.099046;b1=.963*b1+w*.2965164;b2=.57*b2+w*1.0526913;
     br=.99*br+.14*(Math.random()*2-1);const v=p*(b0+b1+b2+w*.1848)*.25+q*br;dc+=.004*(v-dc);return v-dc}}
